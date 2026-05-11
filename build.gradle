@@ -1,0 +1,42 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.0.6'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.re'
+version = '0.0.1-SNAPSHOT'
+description = 'Session12_Bai2'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(22)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Spring Web
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+
+    // Validation - ĐÚNG: dùng implementation vì cần ở cả compile lẫn runtime (production)
+    // SAI cũ: testImplementation (chỉ có trong test, code production không dùng được)
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    // Lombok - ĐÚNG: cần đủ 2 khai báo
+    // SAI cũ: runtimeOnly (Lombok cần hoạt động lúc compile, không phải runtime)
+    compileOnly 'org.projectlombok:lombok'              // có mặt lúc compile, không đóng gói vào jar
+    annotationProcessor 'org.projectlombok:lombok'      // kích hoạt processor sinh code
+
+    // Testing
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testAnnotationProcessor 'org.projectlombok:lombok'  // Lombok trong test class
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

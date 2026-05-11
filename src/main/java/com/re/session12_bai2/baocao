@@ -1,0 +1,88 @@
+PHẦN 1 - PHÂN TÍCH: Tại sao không cần ghi rõ số version?
+-----------------------------------------------------------
+
+Khi thêm plugin 'io.spring.dependency-management' vào build.gradle,
+Spring Boot sẽ import một BOM (Bill of Materials) - một danh sách
+chứa phiên bản đã được kiểm tra và đảm bảo tương thích của tất cả
+thư viện trong hệ sinh thái Spring.
+
+Ví dụ: Spring Boot 3.4.5 đã định sẵn:
+  - spring-boot-starter-validation  -> 3.4.5
+  - lombok                          -> 1.18.36
+  - spring-boot-starter-web         -> 3.4.5
+  - jackson-databind                -> 2.18.x
+  ... và hàng trăm thư viện khác
+
+=> Lợi ích:
+  1. Không cần ghi version thủ công -> tránh nhầm lẫn
+  2. Tất cả thư viện đã được Spring team kiểm tra tương thích nhau
+  3. Khi nâng cấp Spring Boot, chỉ sửa 1 chỗ (version plugin),
+     tất cả thư viện con tự động cập nhật theo
+
+
+PHẦN 2 - THỰC THI: Phân tích lỗi và sửa build.gradle
+-----------------------------------------------------------
+
+LỖI TRONG CODE GỐC:
+
+  dependencies {
+      runtimeOnly 'org.projectlombok:lombok'                            // SAI
+      testImplementation 'org.springframework.boot:spring-boot-starter-validation' // SAI
+  }
+
+  Lỗi 1 - Lombok dùng runtimeOnly:
+    runtimeOnly chỉ có mặt lúc chạy, KHÔNG có lúc compile.
+    Lombok là annotation processor, cần hoạt động lúc COMPILE
+    để sinh code (@Getter, @Setter, @Slf4j...).
+    => Kết quả: build thành công nhưng các annotation không được
+       xử lý, ứng dụng báo lỗi "cannot find symbol".
+
+  Lỗi 2 - Validation dùng testImplementation:
+    testImplementation chỉ khả dụng trong môi trường TEST.
+    Validation cần hoạt động trong code production (kiểm tra
+    thông tin thuốc khi nhập liệu thực tế).
+    => Kết quả: code production không thể dùng @NotNull,
+       @NotBlank... CompileError khi build production.
+
+
+CODE ĐÃ SỬA (build.gradle):
+
+  dependencies {
+      // Validation: dùng implementation vì cần ở production
+      implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+      // Lombok: cần 3 khai báo để hoạt động đúng
+      compileOnly 'org.projectlombok:lombok'
+      annotationProcessor 'org.projectlombok:lombok'
+      testAnnotationProcessor 'org.projectlombok:lombok'  // nếu dùng Lombok trong test
+  }
+
+GIẢI THÍCH TỪNG SCOPE:
+
+  compileOnly         : Lombok chỉ cần lúc compile để đọc annotation,
+                        KHÔNG đóng gói vào file .jar cuối cùng
+                        (vì code đã được sinh ra rồi, không cần nữa).
+
+  annotationProcessor : Kích hoạt Lombok processor để sinh bytecode
+                        (@Getter -> getX(), @Setter -> setX()...).
+                        Bắt buộc phải có, thiếu thì annotation
+                        không được xử lý.
+
+  implementation      : Validation cần có mặt cả lúc compile lẫn
+                        runtime vì @Valid được kiểm tra khi request
+                        đến (runtime), không chỉ lúc build.
+
+BẢNG SO SÁNH SCOPE:
+
+  Scope               | Compile | Runtime | Test | Đóng gói .jar
+  --------------------|---------|---------|------|---------------
+  implementation      |   Yes   |   Yes   |  No  |     Yes
+  compileOnly         |   Yes   |   No    |  No  |     No
+  runtimeOnly         |   No    |   Yes   |  No  |     Yes
+  annotationProcessor |   Yes*  |   No    |  No  |     No
+  testImplementation  |   Yes   |   Yes   |  Yes |     No
+
+  (*) annotationProcessor chạy trong bước xử lý annotation,
+      trước khi compile chính thức.
+
+===========================================================
